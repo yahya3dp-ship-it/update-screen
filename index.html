@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>متتبع تحديثات البرامج</title>
-<meta name="claude:search" content="لوحة عربية لتتبع تحديثات البرامج: ميزات وتحسينات وإصلاحات. يضيف المستخدم برامجه، ويسجل كل تحديث بأولويته وإصداره، وينقله بين مراحل الفكرة والتخطيط والتنفيذ والإنجاز، ثم ينسخ سجل الإصدارات. Arabic right-to-left kanban board, roadmap and changelog tracker with a green progress band, similar to a small Trello.">
+<meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#eef7f1);--soft:light-dark(#4d5a53,#a3b8ac);--mist:light-dark(#eafaf2,#0e2118);--card:light-dark(#fff,#16301f);--line:light-dark(#c9e3d6,#2a4a38);--green:#00a862;--link:light-dark(#00693d,#5fe0a5);--red:light-dark(#b3261e,#ff9b93)}
@@ -67,14 +67,22 @@ form .row{margin-top:6px}form .row .danger{margin-inline-start:auto}
 @media(max-width:1000px){#board{grid-template-columns:1fr 1fr}.col{min-height:200px}}
 @media(max-width:560px){#board{grid-template-columns:1fr}.col{min-height:0}.rel{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+h1 small{font-size:14px;font-weight:500;color:var(--soft)}
+#login{max-width:420px;padding-block:28px 56px}
 </style></head><body>
-<header class="band top"><h1>متتبع التحديثات</h1><nav id="programs" aria-label="البرامج"></nav><button id="newProgram" disabled>إضافة برنامج</button></header>
+<header class="band top"><h1>متتبع التحديثات <small><bdi>v2.0</bdi></small></h1><nav id="programs" aria-label="البرامج"></nav><button id="newProgram" hidden>إضافة برنامج</button><button id="signOut" class="bare" hidden>تسجيل الخروج</button></header>
 <section class="band hero">
  <div class="row"><h2 id="name">جارٍ تحميل البيانات</h2><button id="editProgram" class="bare" hidden>إعدادات البرنامج</button><button id="newUpdate" class="main" hidden>إضافة تحديث</button></div>
  <p id="sum"></p><div id="bar" hidden><i style="width:0"></i></div>
 </section>
 <main class="band">
  <p id="note" class="note" role="status" hidden></p>
+ <form id="login" hidden>
+  <label><span>البريد الإلكتروني</span><input id="lEmail" type="email" dir="ltr" required autocomplete="username"></label>
+  <label><span>كلمة المرور</span><input id="lPass" type="password" dir="ltr" required autocomplete="current-password"></label>
+  <p id="lErr" class="danger" role="alert" hidden></p>
+  <button class="main">دخول</button>
+ </form>
  <div id="work" hidden>
  <div class="tools">
   <div class="seg"><button id="vBoard" aria-pressed="true">اللوحة</button><button id="vLog" aria-pressed="false">سجل الإصدارات</button></div>
@@ -99,23 +107,41 @@ form .row{margin-top:6px}form .row .danger{margin-inline-start:auto}
  <div class="row"><button class="main">حفظ</button><button type="button" data-close>إلغاء</button><button type="button" id="delProgram" class="danger">حذف البرنامج</button></div>
 </form></dialog>
 <div id="toast" role="status" hidden><span></span><button hidden>تراجع</button></div>
+<script src="vendor/supabase-2.121.0.js"></script>
+<script src="config.js"></script>
 <script>{
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const TYPE={feature:'ميزة',improve:'تحسين',fix:'إصلاح'},PRI={1:'عالية',2:'متوسطة',3:'منخفضة'};
 const ST=[['idea','فكرة','سجّل هنا أي فكرة قبل اعتمادها.'],['plan','مخطط','ما اعتمدته ولم يبدأ العمل عليه.'],['doing','قيد التنفيذ','ما تعمل عليه الآن.'],['done','تم','ما اكتمل، ويظهر في سجل الإصدارات.']];
 const day=t=>t?new Intl.DateTimeFormat('ar-u-nu-latn-ca-gregory',{day:'numeric',month:'long',year:'numeric'}).format(new Date(t)):'';
-const FIELDS=['uTitle','uDetails','uType','uPri','uStatus','uVersion','pName'];
-let db=null,programs=[],updates=[],okP=false,okU=false,cur='',view='board',editU=null,editP=null,sure=false,busy=false,toastT,undo=null;
+let db=null,user=null,loaded=false,programs=[],updates=[],cur='',view='board',editU=null,editP=null,sure=false,busy=false,toastT,undo=null;
 try{cur=localStorage.getItem('tracker.program')||'';view=localStorage.getItem('tracker.view')==='log'?'log':'board'}catch{}
 const remember=()=>{try{localStorage.setItem('tracker.program',cur);localStorage.setItem('tracker.view',view)}catch{}};
-const ready=()=>okP&&okU;
+const ready=()=>!!user&&loaded;
 function toast(msg,back){clearTimeout(toastT);undo=back||null;$('toast').firstElementChild.textContent=msg;$('toast').lastElementChild.hidden=!back;$('toast').hidden=false;toastT=setTimeout(()=>$('toast').hidden=true,back?9000:5000)}
 $('toast').lastElementChild.onclick=()=>{const f=undo;$('toast').hidden=true;f&&f()};
 const note=t=>{$('note').textContent=t;$('note').hidden=!t};
-// one write at a time per document
-const chain={};
-function write(path,fn){const p=(chain[path]||Promise.resolve()).then(()=>fn(db.doc(path)));chain[path]=p.catch(()=>{});return p}
-async function save(path,fn,msg,back){try{await write(path,fn);if(msg)toast(msg,back);return true}catch(e){toast(e?.code==='quota_exceeded'?'امتلأت مساحة الحفظ. احذف تحديثات قديمة ثم أعد المحاولة.':'لم يُحفظ التغيير. تحقق من الاتصال ثم أعد المحاولة.');return false}}
+const ms=t=>t?Date.parse(t):0,iso=t=>t?new Date(t).toISOString():null;
+const fromRow=r=>({id:r.id,programId:r.program_id,title:r.title,details:r.details,type:r.type,priority:r.priority,status:r.status,version:r.version,createdAt:ms(r.created_at),doneAt:ms(r.done_at),updatedAt:ms(r.updated_at)});
+const COLS={programId:'program_id',createdAt:'created_at',doneAt:'done_at',updatedAt:'updated_at'};
+const toRow=d=>Object.fromEntries(Object.entries(d).map(([k,v])=>[COLS[k]||k,k.endsWith('At')?iso(v):v]));
+const T={
+ add:(t,d)=>db.from(t).insert(toRow(d)).select('id'),
+ set:(t,id,d)=>db.from(t).update(toRow(d)).eq('id',id).select('id'),
+ del:(t,id)=>db.from(t).delete().eq('id',id)
+};
+// reads every row: the API returns at most 1000 per request
+async function all(table){const out=[];for(;;){const{data,error}=await db.from(table).select('*').order('id').range(out.length,out.length+999);if(error)throw error;out.push(...data);if(data.length<1000)return out}}
+let loads=0;
+async function load(){const n=++loads,who=user?.id;if(!who)return;
+ try{const[p,u]=await Promise.all([all('programs'),all('updates')]);if(n!==loads||user?.id!==who)return;
+  programs=p.map(r=>({id:r.id,name:r.name,createdAt:ms(r.created_at)})).sort((a,b)=>a.createdAt-b.createdAt);updates=u.map(fromRow);loaded=true;note('');render()}
+ catch{if(n!==loads||user?.id!==who)return;if(loaded)note('تعذّر تحديث البيانات. المعروض هو آخر ما وصل، وسنحاول مجددًا عند عودتك إلى الصفحة.');else{$('name').textContent='تعذّر الوصول إلى البيانات';note('تحقق من الاتصال ثم أعد تحميل الصفحة. بياناتك المحفوظة لم تتغير.')}}}
+// one write at a time, in order
+let chain=Promise.resolve();
+async function save(q,msg,back){const p=chain.then(async()=>{const{data,error}=await q();if(error)throw error;if(data&&!data.length)throw{gone:true}});chain=p.catch(()=>{});
+ try{await p}catch(e){toast(e?.gone?'لم يعد هذا السجل موجودًا، ربما حُذف من جهاز آخر.':'لم يُحفظ التغيير. تحقق من الاتصال ثم أعد المحاولة.');if(e?.gone)load();return false}
+ if(msg)toast(msg,back);await load();return true}
 const mine=()=>updates.filter(u=>u.programId===cur);
 function shown(){const q=$('q').value.trim().toLowerCase(),t=$('fType').value,p=$('fPri').value;
  return mine().filter(u=>(!t||u.type===t)&&(!p||String(u.priority)===p)&&(!q||[u.title,u.details,u.version].join(' ').toLowerCase().includes(q)))}
@@ -123,7 +149,7 @@ function render(){
  const has=ready()&&programs.length>0,focus=document.activeElement?.id;
  if(has&&!programs.some(p=>p.id===cur))cur=programs[0].id;
  const p=programs.find(x=>x.id===cur);
- $('newProgram').disabled=!ready();
+ $('newProgram').hidden=!ready();$('signOut').hidden=!user;$('login').hidden=!!user;
  $('programs').innerHTML=programs.map(x=>`<button id="p-${esc(x.id)}" data-p="${esc(x.id)}" aria-pressed="${x.id===cur}">${esc(x.name)}</button>`).join('');
  for(const i of['work','bar','editProgram','newUpdate'])$(i).hidden=!has;
  if(!ready())return;
@@ -143,9 +169,8 @@ function render(){
  if(focus&&document.activeElement?.id!==focus)$(focus)?.focus({preventScroll:true});
 }
 function releases(list){const m=new Map();for(const u of list.filter(u=>u.status==='done')){const v=(u.version||'').trim();if(!m.has(v))m.set(v,{v,at:0,items:[]});const r=m.get(v);r.items.push(u);r.at=Math.max(r.at,u.doneAt||0)}return[...m.values()].sort((a,b)=>b.at-a.at)}
-const body=({id,...d})=>d;
-function move(id,status){const u=updates.find(x=>x.id===id);if(!u||u.status===status)return;const old={status:u.status,doneAt:u.doneAt||0},path='updates/'+id;
- save(path,d=>d.update({status,doneAt:status==='done'?Date.now():0}),`نُقل إلى «${ST.find(s=>s[0]===status)[1]}»`,()=>save(path,d=>d.update(old)))}
+function move(id,status){const u=updates.find(x=>x.id===id);if(!u||u.status===status)return;const old={status:u.status,doneAt:u.doneAt||0};
+ save(()=>T.set('updates',id,{status,doneAt:status==='done'?Date.now():0,updatedAt:Date.now()}),`نُقل إلى «${ST.find(s=>s[0]===status)[1]}»`,()=>save(()=>T.set('updates',id,{...old,updatedAt:Date.now()})))}
 function openU(id,vals){editU=id;const u=updates.find(x=>x.id===id)||{};$('duTitle').textContent=id?'تعديل التحديث':'تحديث جديد';$('delUpdate').hidden=!id;
  const v=vals||{uTitle:u.title||'',uDetails:u.details||'',uType:u.type||'feature',uPri:u.priority||2,uStatus:u.status||'idea',uVersion:u.version||''};
  for(const k in v)$(k).value=v[k];$('dUpdate').showModal();$('uTitle').focus()}
@@ -164,33 +189,28 @@ $('board').ondrop=e=>{e.preventDefault();over(null);const c=e.target.closest('.c
 $('fUpdate').onsubmit=async e=>{e.preventDefault();const title=$('uTitle').value.trim();if(!title||busy||!ready())return;busy=true;
  const old=updates.find(x=>x.id===editU),status=$('uStatus').value,now=Date.now();
  const d={title,details:$('uDetails').value.trim(),type:$('uType').value,priority:+$('uPri').value,status,version:$('uVersion').value.trim(),doneAt:status==='done'?(old?.status==='done'?old.doneAt||0:now):0,updatedAt:now};
- const ok=editU?await save('updates/'+editU,r=>r.update(d),'حُفظ التعديل'):await save('updates/'+db.collection('updates').doc().id,r=>r.set({...d,programId:cur,createdAt:now}),'أُضيف التحديث');
+ const ok=editU?await save(()=>T.set('updates',editU,d),'حُفظ التعديل'):await save(()=>T.add('updates',{...d,programId:cur,createdAt:now}),'أُضيف التحديث');
  busy=false;if(ok)$('dUpdate').close()};
-$('delUpdate').onclick=async()=>{const u=updates.find(x=>x.id===editU);if(!u||busy)return;busy=true;const path='updates/'+u.id;
- const ok=await save(path,r=>r.delete(),'حُذف التحديث',()=>save(path,r=>r.set(body(u)),'أُعيد التحديث'));busy=false;if(ok)$('dUpdate').close()};
+$('delUpdate').onclick=async()=>{const u=updates.find(x=>x.id===editU);if(!u||busy)return;busy=true;
+ const ok=await save(()=>T.del('updates',u.id),'حُذف التحديث',()=>save(()=>T.add('updates',u),'أُعيد التحديث'));busy=false;if(ok)$('dUpdate').close()};
 $('fProgram').onsubmit=async e=>{e.preventDefault();const name=$('pName').value.trim();if(!name||busy||!ready())return;busy=true;
- const id=editP||db.collection('programs').doc().id,ok=editP?await save('programs/'+id,r=>r.update({name}),'حُفظ الاسم'):await save('programs/'+id,r=>r.set({name,createdAt:Date.now()}),'أُضيف البرنامج');
+ const id=editP||crypto.randomUUID(),ok=editP?await save(()=>T.set('programs',id,{name}),'حُفظ الاسم'):await save(()=>T.add('programs',{id,name,createdAt:Date.now()}),'أُضيف البرنامج');
  busy=false;if(ok){cur=id;remember();render();$('dProgram').close()}};
 $('delProgram').onclick=async()=>{if(busy)return;const p=programs.find(x=>x.id===editP);if(!p)return;const items=updates.filter(u=>u.programId===p.id);
  if(!sure){sure=true;$('pWarn').textContent=`سيُحذف «${p.name}» مع ${items.length} من تحديثاته نهائيًا.`;$('pWarn').hidden=false;$('delProgram').textContent='تأكيد الحذف';return}
- busy=true;let ok=true;for(const u of items){ok=await save('updates/'+u.id,r=>r.delete());if(!ok)break}
- if(ok)ok=await save('programs/'+p.id,r=>r.delete(),'حُذف البرنامج');busy=false;if(ok)$('dProgram').close()};
+ busy=true;
+ const ok=await save(()=>T.del('programs',p.id),'حُذف البرنامج');busy=false;if(ok)$('dProgram').close()};
 $('log').onclick=async e=>{if(e.target.id!=='copyLog')return;const t=releases(shown()).map(r=>`${r.v?'إصدار '+r.v:'بدون رقم إصدار'}${r.at?` (${day(r.at)})`:''}\n`+r.items.map(u=>`- ${TYPE[u.type]}: ${u.title}`).join('\n')).join('\n\n');
  try{await navigator.clipboard.writeText(programs.find(p=>p.id===cur).name+'\n\n'+t);toast('نُسخ السجل')}catch{toast('تعذّر النسخ. حدّد النص وانسخه يدويًا.')}};
-// keeps an unsaved form when the page updates itself
-const hot=window.claude?.hot;let restore=null;
-hot?.snapshot?.(()=>({cur,view,u:$('dUpdate').open,p:$('dProgram').open,editU,editP,f:Object.fromEntries(FIELDS.map(i=>[i,$(i).value]))}));
-function reopen(){const d=restore;if(!d||!ready())return;restore=null;if(d.cur)cur=d.cur;if(d.view)view=d.view;render();const{pName,...f}=d.f||{};
- if(d.u&&(!d.editU||updates.some(u=>u.id===d.editU)))openU(d.editU,f);else if(d.p)openP(d.editP,pName)}
-function boot(d){restore=d&&d.f?d:null;reopen()}
-if(hot?.ready)hot.ready(boot);else boot(hot?.data);
-(async()=>{
- const late=setTimeout(()=>{if(!ready()){$('name').textContent='تأخر تحميل البيانات';note('ما زلنا نحاول الوصول إلى بياناتك المحفوظة. تأكد من الاتصال ومن تسجيل الدخول.')}},10000);
- const dead=()=>{clearTimeout(late);okP=okU=false;render();$('name').textContent='تعذّر الوصول إلى البيانات';note('افتح الصفحة من حسابك في claude.ai ثم أعد تحميلها. بياناتك المحفوظة لم تتغير.')};
- try{db=await window.claude.use('db')}catch{}
- if(!db)return dead();
- const listen=(c,set)=>db.collection(c).onSnapshot(s=>{set(s.docs.map(x=>({...x.data(),id:x.id})),!s.metadata.fromCache);if(ready()){clearTimeout(late);note('')}render();reopen()},dead);
- listen('programs',(l,ok)=>{programs=l.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));okP=okP||ok});
- listen('updates',(l,ok)=>{updates=l;okU=okU||ok});
-})();
+$('login').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;$('lErr').hidden=true;
+ const{error}=await db.auth.signInWithPassword({email:$('lEmail').value.trim(),password:$('lPass').value});busy=false;
+ if(error){$('lErr').textContent=error.code==='invalid_credentials'?'البريد أو كلمة المرور غير صحيحة.':'تعذّر تسجيل الدخول. تحقق من الاتصال ثم أعد المحاولة.';$('lErr').hidden=false}else $('lPass').value=''};
+$('signOut').onclick=()=>db.auth.signOut({scope:'local'});
+function session(s){const next=s?.user||null;if(next?.id===user?.id&&(user||!$('login').hidden))return;
+ user=next;loaded=false;programs=[];updates=[];note('');$('sum').textContent='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+ $('board').innerHTML=$('log').innerHTML='';render();$('name').textContent=user?'جارٍ تحميل البيانات':'تسجيل الدخول';if(user)load()}
+addEventListener('focus',()=>{if(user&&!busy)load()});
+const cfg=window.TRACKER_CONFIG||{};
+if(!cfg.url||!cfg.key||!window.supabase){$('name').textContent='المتتبع غير مربوط بقاعدة بيانات';note('أضف عنوان المشروع والمفتاح العام في ملف config.js.')}
+else{db=supabase.createClient(cfg.url,cfg.key);db.auth.onAuthStateChange((_,s)=>setTimeout(()=>session(s)))}
 }</script></body></html>
