@@ -37,6 +37,10 @@ h1{font-size:20px;font-weight:700}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .hero h2{font-size:clamp(32px,5vw,50px);line-height:1.2;font-weight:700;flex:1 1 280px}
 .hero .bare:hover{border-color:#fff}
+#links{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#links a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 16px;border:1px solid #ffffff80;border-radius:8px;color:#fff;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
+#links a:hover{background:#fff;color:var(--navy)}
+#links svg{flex:none}
 #sum{font-size:18px;margin-block:14px 8px}
 #bar{height:16px;border-radius:8px;background:#ffffff38;overflow:hidden}
 #bar i{display:block;height:100%;background:#8fcca7;transition:width .3s}
@@ -44,10 +48,16 @@ h1{font-size:20px;font-weight:700}
 .tools label{flex:1 1 150px}.tools label:first-of-type{flex-grow:2}
 .seg{display:flex;gap:6px}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding-bottom:56px;align-items:stretch}
+#board{display:grid;grid-template-columns:var(--cols,repeat(4,minmax(0,1fr)));gap:14px;padding-bottom:56px;align-items:stretch}
 .col{background:light-dark(color-mix(in srgb,var(--c) 11%,#fff),color-mix(in srgb,var(--c) 30%,#0b1420));border-radius:12px;padding:14px;min-height:300px}
 .col.over{outline:3px solid var(--t)}
-.col h3{display:flex;justify-content:space-between;font-size:18px;margin-bottom:12px;padding:6px 12px;border-radius:8px;background:var(--c);color:#fff}
+.col h3{font-size:18px;margin-bottom:12px}
+.fold{display:flex;align-items:center;gap:10px;width:100%;padding:6px 12px;border:0;background:var(--c);color:#fff;font-weight:700;text-align:start}
+.fold:hover{filter:brightness(1.12)}
+.fold span:first-child{flex:1}
+.fold svg{flex:none;transition:transform .2s}
+.shut{min-height:0}.shut h3{margin:0}.shut .fold svg{transform:rotate(180deg)}
+@media(min-width:1001px){.shut{padding:6px}.shut h3{height:100%}.shut .fold{flex-direction:column;height:100%;min-height:288px;padding:14px 0}.shut .fold span:first-child{flex:none;writing-mode:vertical-rl;order:1}}
 .col>p{color:var(--soft);font-size:15px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
 .card .t{display:block;width:100%;text-align:start;border:0;padding:0;background:none;font-weight:600;overflow-wrap:anywhere;line-height:1.5}
@@ -70,15 +80,19 @@ label>span{display:block;font-weight:500;margin-bottom:4px}
 form .row{margin-top:6px}form .row .danger{margin-inline-start:auto}
 #toast{position:fixed;inset-block-end:18px;inset-inline:16px;margin:auto;width:fit-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 18px;display:flex;gap:14px;align-items:center;z-index:9}
 #toast button{background:none;color:inherit;border-color:currentColor}
-@media(max-width:1000px){#board{grid-template-columns:1fr 1fr}.col{min-height:200px}}
+@media(max-width:1000px){#board{grid-template-columns:1fr 1fr}.col{min-height:200px}.shut{grid-column:1/-1;min-height:0}}
 @media(max-width:560px){#board{grid-template-columns:1fr}.col{min-height:0}.rel{grid-template-columns:1fr}}
+fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:500;margin-bottom:4px}
+.link{display:grid;grid-template-columns:2fr 3fr auto;gap:8px;margin-bottom:8px}
+@media(max-width:560px){.link{grid-template-columns:1fr auto;padding-bottom:8px;border-bottom:1px solid var(--line)}.link [data-url]{grid-column:1/-1;grid-row:2}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 h1 small{font-size:14px;font-weight:500;color:var(--soft)}
 #login{max-width:420px;padding-block:28px 56px}
 </style></head><body>
-<header class="band top"><h1>متتبع التحديثات <small><bdi>v2.2</bdi></small></h1><nav id="programs" aria-label="البرامج"></nav><button id="newProgram" hidden>إضافة برنامج</button><button id="signOut" class="bare" hidden>تسجيل الخروج</button></header>
+<header class="band top"><h1>متتبع التحديثات <small><bdi>v2.3</bdi></small></h1><nav id="programs" aria-label="البرامج"></nav><button id="newProgram" hidden>إضافة برنامج</button><button id="signOut" class="bare" hidden>تسجيل الخروج</button></header>
 <section class="band hero">
  <div class="row"><h2 id="name">جارٍ تحميل البيانات</h2><button id="editProgram" class="bare" hidden>إعدادات البرنامج</button><button id="newUpdate" class="main" hidden>إضافة تحديث</button></div>
+ <nav id="links" aria-label="روابط البرنامج" hidden></nav>
  <p id="sum"></p><div id="bar" hidden><i style="width:0"></i></div>
 </section>
 <main class="band">
@@ -109,20 +123,27 @@ h1 small{font-size:14px;font-weight:500;color:var(--soft)}
 </form></dialog>
 <dialog id="dProgram" aria-labelledby="dpTitle"><h2 id="dpTitle">برنامج جديد</h2><form id="fProgram">
  <label><span>اسم البرنامج</span><input id="pName" required maxlength="80" autocomplete="off"></label>
+ <fieldset id="pLinks" hidden><legend>روابط البرنامج (اختياري)</legend><div id="linkRows"></div><button type="button" id="addLink">إضافة رابط</button><p id="linkErr" class="danger" role="alert" hidden></p></fieldset>
  <p id="pWarn" class="danger" hidden></p>
  <div class="row"><button class="main">حفظ</button><button type="button" data-close>إلغاء</button><button type="button" id="delProgram" class="danger">حذف البرنامج</button></div>
 </form></dialog>
 <div id="toast" role="status" hidden><span></span><button hidden>تراجع</button></div>
 <script src="vendor/supabase-2.121.0.js"></script>
 <script src="config.js"></script>
+<script src="links.js"></script>
 <script>{
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const TYPE={feature:'ميزة',improve:'تحسين',fix:'إصلاح'},PRI={1:'عالية',2:'متوسطة',3:'منخفضة'};
 const ST=[['idea','فكرة','سجّل هنا أي فكرة قبل اعتمادها.'],['plan','مخطط','ما اعتمدته ولم يبدأ العمل عليه.'],['doing','قيد التنفيذ','ما تعمل عليه الآن.'],['done','تم','ما اكتمل، ويظهر في سجل الإصدارات.']];
 const day=t=>t?new Intl.DateTimeFormat('ar-u-nu-latn-ca-gregory',{day:'numeric',month:'long',year:'numeric'}).format(new Date(t)):'';
-let db=null,user=null,loaded=false,programs=[],updates=[],cur='',view='board',editU=null,editP=null,sure=false,busy=false,toastT,undo=null;
-try{cur=localStorage.getItem('tracker.program')||'';view=localStorage.getItem('tracker.view')==='log'?'log':'board'}catch{}
-const remember=()=>{try{localStorage.setItem('tracker.program',cur);localStorage.setItem('tracker.view',view)}catch{}};
+let db=null,user=null,loaded=false,programs=[],updates=[],canLink=false,shut=new Set,cur='',view='board',editU=null,editP=null,sure=false,busy=false,toastT,undo=null;
+try{cur=localStorage.getItem('tracker.program')||'';view=localStorage.getItem('tracker.view')==='log'?'log':'board';shut=new Set((localStorage.getItem('tracker.shut')||'').split(','))}catch{}
+const remember=()=>{try{localStorage.setItem('tracker.program',cur);localStorage.setItem('tracker.view',view);localStorage.setItem('tracker.shut',ST.map(s=>s[0]).filter(k=>shut.has(k)).join())}catch{}};
+const CHEVRON='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l5-5 5 5"/></svg>',OUT='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 11L3 3M3 9V3h6"/></svg>';
+// only web addresses may become a link
+const web=s=>{s=String(s??'').trim();if(!s)return'';try{const u=new URL(/^[a-z][a-z0-9+.-]*:/i.test(s)?s:'https://'+s);return/^https?:$/.test(u.protocol)&&u.hostname.includes('.')?u.href:''}catch{return''}};
+// links.js fills in until sql/links_v2.3.sql adds the links column
+const linksOf=r=>{const l=r.links===undefined?window.TRACKER_LINKS?.[r.id]:r.links;return Array.isArray(l)?l:[]};
 const ready=()=>!!user&&loaded;
 function toast(msg,back){clearTimeout(toastT);undo=back||null;$('toast').firstElementChild.textContent=msg;$('toast').lastElementChild.hidden=!back;$('toast').hidden=false;toastT=setTimeout(()=>$('toast').hidden=true,back?9000:5000)}
 $('toast').lastElementChild.onclick=()=>{const f=undo;$('toast').hidden=true;f&&f()};
@@ -141,7 +162,7 @@ async function all(table){const out=[];for(;;){const{data,error}=await db.from(t
 let loads=0;
 async function load(){const n=++loads,who=user?.id;if(!who)return;
  try{const[p,u]=await Promise.all([all('programs'),all('updates')]);if(n!==loads||user?.id!==who)return;
-  programs=p.map(r=>({id:r.id,name:r.name,createdAt:ms(r.created_at)})).sort((a,b)=>a.createdAt-b.createdAt);updates=u.map(fromRow);loaded=true;note('');render()}
+  canLink=p.some(r=>'links' in r);programs=p.map(r=>({id:r.id,name:r.name,links:linksOf(r),createdAt:ms(r.created_at)})).sort((a,b)=>a.createdAt-b.createdAt);updates=u.map(fromRow);loaded=true;note('');render()}
  catch{if(n!==loads||user?.id!==who)return;if(loaded)note('تعذّر تحديث البيانات. المعروض هو آخر ما وصل، وسنحاول مجددًا عند عودتك إلى الصفحة.');else{$('name').textContent='تعذّر الوصول إلى البيانات';note('تحقق من الاتصال ثم أعد تحميل الصفحة. بياناتك المحفوظة لم تتغير.')}}}
 // one write at a time, in order
 let chain=Promise.resolve();
@@ -158,6 +179,9 @@ function render(){
  $('newProgram').hidden=!ready();$('signOut').hidden=!user;$('login').hidden=!!user;
  $('programs').innerHTML=programs.map(x=>`<button id="p-${esc(x.id)}" data-p="${esc(x.id)}" aria-pressed="${x.id===cur}">${esc(x.name)}</button>`).join('');
  for(const i of['work','bar','editProgram','newUpdate'])$(i).hidden=!has;
+ const links=has?p.links.map(l=>({label:l?.label,url:web(l?.url)})).filter(l=>l.url):[];
+ $('links').hidden=!links.length;
+ $('links').innerHTML=links.map((l,i)=>`<a id="l-${i}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||'فتح البرنامج')}${OUT}</a>`).join('');
  if(!ready())return;
  if(!has){$('name').textContent='أضف برنامجك الأول';$('sum').textContent='اضغط «إضافة برنامج» في الأعلى، ثم سجّل تحديثاته هنا.';return}
  const all=mine(),done=all.filter(u=>u.status==='done').length,doing=all.filter(u=>u.status==='doing').length;
@@ -167,9 +191,12 @@ function render(){
  $('vBoard').setAttribute('aria-pressed',view==='board');$('vLog').setAttribute('aria-pressed',view==='log');
  $('board').hidden=view!=='board';$('log').hidden=view!=='log';
  const list=shown(),filtered=list.length!==all.length;
+ $('board').style.setProperty('--cols',ST.map(([k])=>shut.has(k)?'64px':'minmax(0,1fr)').join(' '));
  $('board').innerHTML=ST.map(([k,n,hint],i)=>{
   const c=list.filter(u=>u.status===k).sort((a,b)=>k==='done'?(b.doneAt||0)-(a.doneAt||0):a.priority-b.priority||b.createdAt-a.createdAt),next=ST[i+1];
-  return `<section class="col" data-s="${k}"><h3>${n}<span>${c.length}</span></h3>${c.map(u=>`<article class="card" draggable="true" data-id="${esc(u.id)}"><button class="t" id="t-${esc(u.id)}" data-edit>${esc(u.title)}</button><div class="meta"><b>${TYPE[u.type]||''}</b><span class="${u.priority==1?'high':''}">أولوية ${PRI[u.priority]||''}</span>${u.version?`<span>إصدار <bdi>${esc(u.version)}</bdi></span>`:''}${day(k==='done'&&u.doneAt||u.createdAt)?`<span>${day(k==='done'&&u.doneAt||u.createdAt)}</span>`:''}</div>${u.details?`<p>${esc(u.details)}</p>`:''}${next?`<button class="go" id="g-${esc(u.id)}" data-go="${next[0]}">نقل إلى «${next[1]}»</button>`:''}</article>`).join('')||`<p>${filtered?'لا نتائج مطابقة هنا.':hint}</p>`}</section>`}).join('');
+  const head=(x,tip)=>`<section class="col${x?' shut':''}" data-s="${k}"><h3><button class="fold" id="f-${k}" data-fold="${k}" aria-expanded="${!x}" title="${tip}"><span>${n}</span><span>${c.length}</span>${CHEVRON}</button></h3>`;
+  if(shut.has(k))return head(true,'فتح العمود')+'</section>';
+  return `${head(false,'طي العمود')}${c.map(u=>`<article class="card" draggable="true" data-id="${esc(u.id)}"><button class="t" id="t-${esc(u.id)}" data-edit>${esc(u.title)}</button><div class="meta"><b>${TYPE[u.type]||''}</b><span class="${u.priority==1?'high':''}">أولوية ${PRI[u.priority]||''}</span>${u.version?`<span>إصدار <bdi>${esc(u.version)}</bdi></span>`:''}${day(k==='done'&&u.doneAt||u.createdAt)?`<span>${day(k==='done'&&u.doneAt||u.createdAt)}</span>`:''}</div>${u.details?`<p>${esc(u.details)}</p>`:''}${next?`<button class="go" id="g-${esc(u.id)}" data-go="${next[0]}">نقل إلى «${next[1]}»</button>`:''}</article>`).join('')||`<p>${filtered?'لا نتائج مطابقة هنا.':hint}</p>`}</section>`}).join('');
  const rel=releases(list);
  $('log').innerHTML=rel.length?`<button id="copyLog">نسخ السجل</button>`+rel.map(r=>`<section class="rel"><div><h3>${r.v?`إصدار <bdi>${esc(r.v)}</bdi>`:'بدون رقم إصدار'}</h3><small>${day(r.at)}</small></div><ul>${r.items.map(u=>`<li><strong>${TYPE[u.type]||''}:</strong> ${esc(u.title)}</li>`).join('')}</ul></section>`).join(''):`<p class="note">${filtered?'لا نتائج مطابقة في السجل.':'يمتلئ السجل تلقائيًا عندما تنقل تحديثًا إلى «تم»، ويُرتَّب حسب رقم الإصدار.'}</p>`;
  if(focus&&document.activeElement?.id!==focus)$(focus)?.focus({preventScroll:true});
@@ -180,13 +207,18 @@ function move(id,status){const u=updates.find(x=>x.id===id);if(!u||u.status===st
 function openU(id,vals){editU=id;const u=updates.find(x=>x.id===id)||{};$('duTitle').textContent=id?'تعديل التحديث':'تحديث جديد';$('delUpdate').hidden=!id;
  const v=vals||{uTitle:u.title||'',uDetails:u.details||'',uType:u.type||'feature',uPri:u.priority||2,uStatus:u.status||'idea',uVersion:u.version||''};
  for(const k in v)$(k).value=v[k];$('dUpdate').showModal();$('uTitle').focus()}
-function openP(id,name){editP=id;sure=false;$('dpTitle').textContent=id?'إعدادات البرنامج':'برنامج جديد';$('pName').value=name??programs.find(x=>x.id===id)?.name??'';$('delProgram').hidden=!id;$('delProgram').textContent='حذف البرنامج';$('pWarn').hidden=true;$('dProgram').showModal();$('pName').focus()}
+const linkRow=l=>{$('linkRows').insertAdjacentHTML('beforeend',`<div class="link"><input data-label aria-label="اسم الرابط" placeholder="اسم الرابط" maxlength="60" autocomplete="off" value="${esc(l.label)}"><input data-url aria-label="عنوان الرابط" placeholder="https://" dir="ltr" inputmode="url" maxlength="500" autocomplete="off" value="${esc(l.url)}"><button type="button" class="danger" data-drop>حذف</button></div>`);return $('linkRows').lastElementChild};
+const readLinks=()=>[...$('linkRows').children].map(x=>({label:x.querySelector('[data-label]').value.trim(),url:x.querySelector('[data-url]').value.trim()})).filter(l=>l.label||l.url);
+$('addLink').onclick=()=>linkRow({}).querySelector('input').focus();
+$('linkRows').onclick=e=>{if(!e.target.closest('[data-drop]'))return;e.target.closest('.link').remove();$('addLink').focus()};
+function openP(id,name){editP=id;$('pLinks').hidden=!canLink;$('linkErr').hidden=true;$('linkRows').innerHTML='';(programs.find(x=>x.id===id)?.links||[]).forEach(linkRow);sure=false;$('dpTitle').textContent=id?'إعدادات البرنامج':'برنامج جديد';$('pName').value=name??programs.find(x=>x.id===id)?.name??'';$('delProgram').hidden=!id;$('delProgram').textContent='حذف البرنامج';$('pWarn').hidden=true;$('dProgram').showModal();$('pName').focus()}
 $('newUpdate').onclick=()=>openU(null);$('newProgram').onclick=()=>openP(null);$('editProgram').onclick=()=>openP(cur);
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('programs').onclick=e=>{const b=e.target.closest('[data-p]');if(b){cur=b.dataset.p;remember();render()}};
 for(const[i,v]of[['vBoard','board'],['vLog','log']])$(i).onclick=()=>{view=v;remember();render()};
 for(const i of['q','fType','fPri'])$(i).addEventListener('input',render);
-$('board').onclick=e=>{const id=e.target.closest('.card')?.dataset.id;if(!id)return;const g=e.target.closest('[data-go]');if(g)move(id,g.dataset.go);else if(e.target.closest('[data-edit]'))openU(id)};
+$('board').onclick=e=>{const f=e.target.closest('[data-fold]')?.dataset.fold;if(f){shut.has(f)?shut.delete(f):shut.add(f);remember();render();return}
+ const id=e.target.closest('.card')?.dataset.id;if(!id)return;const g=e.target.closest('[data-go]');if(g)move(id,g.dataset.go);else if(e.target.closest('[data-edit]'))openU(id)};
 $('board').ondragstart=e=>{const c=e.target.closest?.('.card');if(c)e.dataTransfer.setData('text/plain',c.dataset.id)};
 const over=c=>document.querySelectorAll('.col').forEach(x=>x.classList.toggle('over',x===c));
 $('board').ondragover=e=>{const c=e.target.closest('.col');if(c){e.preventDefault();over(c)}};
@@ -199,8 +231,11 @@ $('fUpdate').onsubmit=async e=>{e.preventDefault();const title=$('uTitle').value
  busy=false;if(ok)$('dUpdate').close()};
 $('delUpdate').onclick=async()=>{const u=updates.find(x=>x.id===editU);if(!u||busy)return;busy=true;
  const ok=await save(()=>T.del('updates',u.id),'حُذف التحديث',()=>save(()=>T.add('updates',u),'أُعيد التحديث'));busy=false;if(ok)$('dUpdate').close()};
-$('fProgram').onsubmit=async e=>{e.preventDefault();const name=$('pName').value.trim();if(!name||busy||!ready())return;busy=true;
- const id=editP||crypto.randomUUID(),ok=editP?await save(()=>T.set('programs',id,{name}),'حُفظ الاسم'):await save(()=>T.add('programs',{id,name,createdAt:Date.now()}),'أُضيف البرنامج');
+$('fProgram').onsubmit=async e=>{e.preventDefault();const name=$('pName').value.trim();if(!name||busy||!ready())return;
+ const d={name};if(canLink){const l=readLinks(),bad=l.find(x=>!web(x.url));if(bad){$('linkErr').textContent=`عنوان الرابط «${bad.label||bad.url}» غير صحيح. اكتبه كاملًا، مثل: https://example.com`;$('linkErr').hidden=false;return}
+  $('linkErr').hidden=true;d.links=l.map(x=>({label:x.label,url:web(x.url)}))}
+ busy=true;
+ const id=editP||crypto.randomUUID(),ok=editP?await save(()=>T.set('programs',id,d),canLink?'حُفظت إعدادات البرنامج':'حُفظ الاسم'):await save(()=>T.add('programs',{...d,id,createdAt:Date.now()}),'أُضيف البرنامج');
  busy=false;if(ok){cur=id;remember();render();$('dProgram').close()}};
 $('delProgram').onclick=async()=>{if(busy)return;const p=programs.find(x=>x.id===editP);if(!p)return;const items=updates.filter(u=>u.programId===p.id);
  if(!sure){sure=true;$('pWarn').textContent=`سيُحذف «${p.name}» مع ${items.length} من تحديثاته نهائيًا.`;$('pWarn').hidden=false;$('delProgram').textContent='تأكيد الحذف';return}
